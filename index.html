@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>SUNFALL: VALKYRIE — 시네마틱 3D 공중전 액션</title>
+    <meta
+      name="description"
+      content="12종 전장 바이옴과 7대 보스전, 영구 격납고 강화를 갖춘 20스테이지 시네마틱 3D 초음속 공중전 액션 게임 SUNFALL: VALKYRIE"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2312100e'/%3E%3Cpolygon points='32,8 54,50 32,39 10,50' fill='%23f2a93b'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="webgl-canvas" aria-label="SUNFALL: VALKYRIE 3D 게임 화면"></canvas>
+      <canvas id="hud-canvas" aria-hidden="true"></canvas>
+
+      <!-- Cinematic Letterbox Bars (used during Title, Boss Intro & Victory) -->
+      <div id="letterbox-top" class="letterbox"></div>
+      <div id="letterbox-bottom" class="letterbox"></div>
+
+      <!-- Radio Comms Subtitle Strip -->
+      <div id="comms-bar" class="comms-bar hidden" role="status" aria-live="polite">
+        <div class="comms-wave" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="comms-content">
+          <span id="comms-speaker" class="comms-speaker">ORACLE // AWACS</span>
+          <p id="comms-text" class="comms-text"></p>
+        </div>
+      </div>
+
+      <!-- Phase / Boss Dramatic Banner -->
+      <div id="phase-banner" class="phase-banner hidden" aria-live="assertive">
+        <div id="phase-eyebrow" class="phase-eyebrow">CH.1 // STAGE 01</div>
+        <div id="phase-title" class="phase-title">RED CANYON INTERCEPT</div>
+        <div id="phase-subtitle" class="phase-subtitle">협곡 요격 편대를 격멸하라</div>
+      </div>
+
+      <!-- Boss Vital Bar -->
+      <div id="boss-hud" class="boss-hud hidden">
+        <div class="boss-header">
+          <div class="boss-designation">
+            <span id="boss-code" class="boss-code">COLOSSUS-09</span>
+            <span id="boss-name" class="boss-name">HELIOS REAPER</span>
+          </div>
+          <div id="boss-subsystems" class="boss-subsystems">TURRETS 4/4 · SHIELDS ACTIVE</div>
+        </div>
+        <div class="boss-bar-track">
+          <div id="boss-bar-delay" class="boss-bar-delay"></div>
+          <div id="boss-bar-fill" class="boss-bar-fill"></div>
+          <div class="boss-phase-mark" style="left: 50%"></div>
+        </div>
+      </div>
+
+      <!-- Active Flight HUD Overlay (Minimal Diegetic Corner Telemetry) -->
+      <div id="flight-hud" class="flight-hud hidden">
+        <!-- Top-Left Mission & Score Telemetry -->
+        <div class="hud-top-left">
+          <div class="telemetry-row">
+            <span class="telemetry-label">SCORE</span>
+            <span id="hud-score" class="telemetry-value">000,000</span>
+            <span id="hud-credits" class="hud-credits-pill">0 CR</span>
+          </div>
+          <div class="telemetry-row secondary">
+            <span id="hud-sector" class="telemetry-tag">STAGE 01 / 20</span>
+            <span id="hud-objective" class="telemetry-sub">적기 섬멸 0 / 14</span>
+          </div>
+          <div id="hud-combo-wrap" class="combo-wrap hidden">
+            <span id="hud-combo-mult" class="combo-mult">x1.0</span>
+            <span id="hud-combo-rank" class="combo-rank">STREAK</span>
+            <div class="combo-timer-track"><div id="hud-combo-bar" class="combo-timer-fill"></div></div>
+          </div>
+        </div>
+
+        <!-- Top-Right Tactical Controls & Quick Actions -->
+        <div class="hud-top-right">
+          <div class="speed-readout">
+            <span class="telemetry-label">MACH</span>
+            <span id="hud-mach" class="telemetry-value mono">1.42</span>
+          </div>
+          <div class="hud-quick-actions">
+            <button id="btn-hud-audio" class="hud-icon-btn" type="button" title="사운드 전환 (M)" aria-label="사운드 전환">
+              SFX ON
+            </button>
+            <button id="btn-hud-pause" class="hud-icon-btn" type="button" title="일시정지 (ESC)" aria-label="일시정지">
+              PAUSE
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom-Left Hull, Shield & Overdrive -->
+        <div class="hud-bottom-left">
+          <div class="status-meter">
+            <div class="meter-head">
+              <span class="meter-label">SHIELD</span>
+              <span id="hud-shield-val" class="meter-num">100%</span>
+            </div>
+            <div class="meter-track">
+              <div id="hud-shield-bar" class="meter-fill shield"></div>
+            </div>
+          </div>
+
+          <div class="status-meter">
+            <div class="meter-head">
+              <span class="meter-label">HULL INTEGRITY</span>
+              <span id="hud-hull-val" class="meter-num">100%</span>
+            </div>
+            <div class="meter-track">
+              <div id="hud-hull-bar" class="meter-fill hull"></div>
+            </div>
+          </div>
+
+          <div class="status-meter">
+            <div class="meter-head">
+              <span class="meter-label">OVERDRIVE // SOLAR NOVA [F]</span>
+              <span id="hud-overdrive-val" class="meter-num">0%</span>
+            </div>
+            <div class="meter-track">
+              <div id="hud-overdrive-bar" class="meter-fill overdrive"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Ordnance & Boost Telemetry -->
+        <div class="hud-bottom-right">
+          <div class="ordnance-group">
+            <div class="ordnance-block">
+              <span class="meter-label">LOCK-ON SALVO [RMB / E]</span>
+              <div id="hud-missile-slots" class="missile-slots"></div>
+            </div>
+            <div class="ordnance-block">
+              <span class="meter-label">AFTERBURNER [SHIFT] · ROLL [Q]</span>
+              <div class="meter-track compact">
+                <div id="hud-boost-bar" class="meter-fill boost"></div>
+              </div>
+            </div>
+          </div>
+          <div class="hud-key-hint">
+            <span>LMB 기관포</span>
+            <span>RMB/E 멀티락온</span>
+            <span>WASD 기동</span>
+            <span>Q 회피롤</span>
+            <span>SHIFT 부스트</span>
+            <span>F 솔라노바</span>
+          </div>
+        </div>
+
+        <!-- Mobile / Touch Virtual Flight Jog & Ergonomic Action Cluster -->
+        <div id="touch-controls" class="touch-controls hidden" aria-label="모바일 터치 조작부">
+          <!-- Left Thumb: Virtual Flight Jog -->
+          <div id="touch-jog-zone" class="touch-jog-zone">
+            <div id="touch-jog-base" class="touch-jog-base">
+              <div class="jog-crosshair" aria-hidden="true"></div>
+              <div id="touch-jog-puck" class="touch-jog-puck"></div>
+              <span class="jog-label">FLIGHT JOG</span>
+            </div>
+          </div>
+
+          <!-- Right Thumb: Curved Tactical Action Buttons -->
+          <div class="touch-action-pad">
+            <div class="touch-row-top">
+              <button id="tbtn-nova" class="tbtn tbtn-nova" type="button" aria-label="솔라 노바 EMP">
+                <span class="tbtn-code">NOVA</span>
+                <span id="tbtn-nova-sub" class="tbtn-sub">0%</span>
+              </button>
+              <button id="tbtn-boost" class="tbtn tbtn-boost" type="button" aria-label="애프터버너 부스트">
+                <span class="tbtn-code">BOOST</span>
+                <span class="tbtn-sub">부스트</span>
+              </button>
+              <button id="tbtn-auto" class="tbtn tbtn-auto" type="button" aria-pressed="false" aria-label="자동 사격 전환">
+                <span class="tbtn-code">AUTO</span>
+                <span id="tbtn-auto-sub" class="tbtn-sub">OFF</span>
+              </button>
+            </div>
+            <div class="touch-row-bottom">
+              <button id="tbtn-roll" class="tbtn tbtn-roll" type="button" aria-label="회피 롤">
+                <span class="tbtn-code">ROLL</span>
+                <span id="tbtn-roll-sub" class="tbtn-sub">회피</span>
+              </button>
+              <button id="tbtn-lock" class="tbtn tbtn-lock" type="button" aria-label="멀티 락온 미사일">
+                <span class="tbtn-code">LOCK</span>
+                <span id="tbtn-lock-sub" class="tbtn-sub">6발</span>
+              </button>
+              <button id="tbtn-fire" class="tbtn tbtn-fire" type="button" aria-label="주무장 사격">
+                <span class="tbtn-code">FIRE</span>
+                <span class="tbtn-sub">기관포</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live 3D Hangar / Title Screen -->
+      <main id="title-screen" class="title-screen">
+        <header class="title-header">
+          <div class="title-brand">
+            <span class="title-code">VALKYRIE FLIGHT SYSTEM // OPERATION SUNFALL</span>
+            <h1 class="title-logo">SUNFALL<span class="title-colon">:</span> VALKYRIE</h1>
+            <p class="title-tagline">12종 전장 바이옴 · 7대 보스전 · 영구 격납고 강화를 갖춘 20스테이지 초음속 공중전 캠페인</p>
+          </div>
+          <div class="title-meta">
+            <button id="btn-open-armory" class="armory-open-btn" type="button">
+              <span class="armory-btn-label">ARMORY 격납고 강화</span>
+              <span id="hangar-credits" class="armory-btn-cr">0 CR</span>
+            </button>
+            <div id="best-record-box" class="best-record hidden">
+              <span class="record-label">BEST SORTIE</span>
+              <span id="best-record-val" class="record-val">—</span>
+            </div>
+            <button id="btn-title-audio" class="ghost-btn" type="button">사운드 켜짐</button>
+          </div>
+        </header>
+
+        <section class="hangar-dock" aria-label="기체 선택 및 출격">
+          <div class="chassis-selector">
+            <div class="selector-label">SELECT AIRFRAME // 출격 기체 선택 (4종)</div>
+            <div id="chassis-list" class="chassis-list" role="radiogroup" aria-label="기체 목록">
+              <button class="chassis-card active" data-chassis="solaris" type="button" role="radio" aria-checked="true">
+                <div class="chassis-head">
+                  <span class="chassis-code">VF-09</span>
+                  <span class="chassis-role">INTERCEPTOR</span>
+                </div>
+                <div class="chassis-name">SOLARIS</div>
+                <div class="chassis-desc">균형 잡힌 고속 요격기 · 6연장 멀티 락온</div>
+              </button>
+              <button class="chassis-card" data-chassis="ronin" type="button" role="radio" aria-checked="false">
+                <div class="chassis-head">
+                  <span class="chassis-code">VX-14</span>
+                  <span class="chassis-role">RAIL STRIKER</span>
+                </div>
+                <div class="chassis-name">RONIN</div>
+                <div class="chassis-desc">초고속 플라즈마 레일랜스 · 초단축 회피롤</div>
+              </button>
+              <button class="chassis-card" data-chassis="titan" type="button" role="radio" aria-checked="false">
+                <div class="chassis-head">
+                  <span class="chassis-code">VA-02</span>
+                  <span class="chassis-role">HEAVY ASSAULT</span>
+                </div>
+                <div class="chassis-name">TITAN</div>
+                <div class="chassis-desc">중장갑 로터리 화력기 · 8연장 클러스터 미사일</div>
+              </button>
+              <button id="chassis-seraphim-card" class="chassis-card locked" data-chassis="seraphim" type="button" role="radio" aria-checked="false">
+                <div class="chassis-head">
+                  <span class="chassis-code">VF-X0</span>
+                  <span id="seraphim-role-tag" class="chassis-role">LOCKED · ST.10</span>
+                </div>
+                <div class="chassis-name">SERAPHIM</div>
+                <div id="seraphim-desc-text" class="chassis-desc">STAGE 10 돌파 또는 무기고 해금 · 10연장 하이퍼 락온</div>
+              </button>
+            </div>
+
+            <!-- 20-Stage / 4-Chapter Campaign Selector -->
+            <div id="stage-selector-wrap" class="stage-selector-wrap">
+              <div class="stage-selector-head">
+                <span class="selector-label" style="margin-bottom: 0">CAMPAIGN // 4개 챕터 · 20스테이지</span>
+                <span id="selected-stage-info" class="stage-selected-info">01 · 붉은 협곡 초계</span>
+              </div>
+              <div id="chapter-tabs" class="chapter-tabs" role="tablist" aria-label="캠페인 챕터 선택"></div>
+              <div id="stage-grid" class="stage-grid" role="radiogroup" aria-label="캠페인 스테이지 목록"></div>
+            </div>
+          </div>
+
+          <div class="chassis-specs-and-launch">
+            <div class="spec-grid">
+              <div class="spec-item">
+                <span>화력 FIREPOWER</span>
+                <div class="spec-bar"><div id="spec-firepower" class="spec-fill" style="width: 78%"></div></div>
+              </div>
+              <div class="spec-item">
+                <span>기동 AGILITY</span>
+                <div class="spec-bar"><div id="spec-agility" class="spec-fill" style="width: 85%"></div></div>
+              </div>
+              <div class="spec-item">
+                <span>장갑 ARMOR</span>
+                <div class="spec-bar"><div id="spec-armor" class="spec-fill" style="width: 72%"></div></div>
+              </div>
+              <div class="spec-item">
+                <span>락온 LOCK CAPACITY</span>
+                <div class="spec-bar"><div id="spec-lock" class="spec-fill" style="width: 75%"></div></div>
+              </div>
+            </div>
+
+            <div class="launch-controls">
+              <div class="mode-strip" role="radiogroup" aria-label="작전 모드 선택">
+                <button class="mode-btn active" data-mode="campaign" type="button" role="radio" aria-checked="true">
+                  20스테이지 캠페인
+                </button>
+                <button class="mode-btn" data-mode="boss_rush" type="button" role="radio" aria-checked="false">
+                  보스 러시 (7연전)
+                </button>
+                <button class="mode-btn" data-mode="endless" type="button" role="radio" aria-checked="false">
+                  에이스 무한전
+                </button>
+              </div>
+              <button id="btn-launch" class="launch-btn" type="button">
+                <span id="launch-main-text" class="launch-main">캠페인 출격 개시</span>
+                <span id="launch-sub-text" class="launch-sub">20-STAGE CAMPAIGN</span>
+              </button>
+              <div class="controls-strip">
+                <span><strong>마우스</strong> 조준/선회</span>
+                <span><strong>WASD</strong> 회피 기동</span>
+                <span><strong>좌클릭</strong> 기관포</span>
+                <span><strong>우클릭/E</strong> 멀티 락온 미사일</span>
+                <span><strong>Q</strong> 회피 롤(불릿타임)</span>
+                <span><strong>Shift</strong> 애프터버너</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Permanent Hangar Credit Armory Modal -->
+      <div id="armory-modal" class="overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="armory-title">
+        <div class="modal-panel wide">
+          <div class="armory-head">
+            <div>
+              <div class="modal-eyebrow">VALKYRIE ARMORY // PERMANENT UPGRADES</div>
+              <h2 id="armory-title" class="modal-title">격납고 영구 무기고 강화</h2>
+              <p class="debrief-sub">전투에서 획득한 크레딧(CR)으로 모든 출격에 영구 적용되는 기체 성능을 강화하세요.</p>
+            </div>
+            <div class="armory-credits-box">
+              <span class="record-label">AVAILABLE CREDITS</span>
+              <span id="armory-credits-val" class="armory-credits-num">0 CR</span>
+            </div>
+          </div>
+
+          <div id="armory-grid" class="armory-grid"></div>
+
+          <div id="armory-seraphim-box" class="armory-seraphim-box">
+            <div class="armory-seraphim-info">
+              <span class="armory-seraphim-code">APEX PROTOTYPE // VF-X0 SERAPHIM</span>
+              <div class="armory-seraphim-name">최상위 기체 세라핌 출격 인가</div>
+              <div id="armory-seraphim-sub" class="armory-seraphim-desc">
+                관통 솔라 레일랜스 · 10연장 하이퍼 락온 · STAGE 10 클리어 시 무료 해금 또는 즉시 개발
+              </div>
+            </div>
+            <button id="btn-unlock-seraphim" class="armory-buy-btn" type="button">25,000 CR 해금</button>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-close-armory" class="launch-btn compact" type="button">격납고로 돌아가기</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mid-Air Tactical Upgrade Overlay (Between Stages) -->
+      <div id="upgrade-modal" class="overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="upgrade-title">
+        <div class="modal-panel wide">
+          <div id="upgrade-eyebrow" class="modal-eyebrow">STAGE CLEARED // MID-AIR RESUPPLY</div>
+          <div>
+            <h2 id="upgrade-title" class="modal-title">전술 강화 모듈 선택</h2>
+            <p class="debrief-sub">다음 교전에 투입할 기체 강화 모듈 1종을 선택하세요. (클릭 또는 숫자 키 1–3)</p>
+          </div>
+          <div id="upgrade-cards" class="upgrade-cards"></div>
+        </div>
+      </div>
+
+      <!-- Pause / Tactical Settings Modal -->
+      <div id="pause-modal" class="overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="modal-panel">
+          <div class="modal-eyebrow">SYSTEM PAUSED</div>
+          <h2 id="pause-title" class="modal-title">전술 일시정지</h2>
+
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>그래픽 품질 (Bloom &amp; 입자 밀도)</span>
+              <select id="setting-quality" class="setting-select">
+                <option value="ultra" selected>ULTRA (시네마틱)</option>
+                <option value="high">HIGH (고프레임)</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>터치 조그 &amp; 기능 버튼</span>
+              <select id="setting-touch-mode" class="setting-select">
+                <option value="auto" selected>자동 감지 (모바일)</option>
+                <option value="on">항상 표시</option>
+                <option value="off">끄기</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>마스터 오디오</span>
+              <input id="setting-volume" type="range" min="0" max="100" value="75" />
+            </label>
+            <label class="setting-row">
+              <span>상하 조준 반전 (Invert Y)</span>
+              <input id="setting-invert-y" type="checkbox" />
+            </label>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-resume" class="launch-btn compact" type="button">전투 복귀 (ESC)</button>
+            <button id="btn-restart-pause" class="ghost-btn" type="button">현재 스테이지 재시작</button>
+            <button id="btn-hangar-pause" class="ghost-btn" type="button">격납고로 복귀</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mission Complete / Defeat Debrief Modal -->
+      <div id="debrief-modal" class="overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="debrief-title">
+        <div class="modal-panel wide">
+          <div id="debrief-eyebrow" class="modal-eyebrow">SORTIE COMPLETE</div>
+          <div class="debrief-head">
+            <div>
+              <h2 id="debrief-title" class="modal-title">솔라리스 리바이어던 격파</h2>
+              <p id="debrief-subtitle" class="debrief-sub">황혼 협곡 상공의 제해권을 완전히 탈환했습니다.</p>
+            </div>
+            <div class="rank-badge">
+              <span class="rank-caption">PILOT RANK</span>
+              <span id="debrief-rank" class="rank-letter">S</span>
+            </div>
+          </div>
+
+          <div class="debrief-stats">
+            <div class="stat-cell">
+              <span class="stat-label">최종 스코어</span>
+              <span id="stat-score" class="stat-val">0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">격추 수</span>
+              <span id="stat-kills" class="stat-val">0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">최대 콤보</span>
+              <span id="stat-combo" class="stat-val">x1.0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">퍼펙트 회피</span>
+              <span id="stat-dodges" class="stat-val">0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">도달 스테이지</span>
+              <span id="stat-time" class="stat-val">STAGE 01</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">탑승 기체</span>
+              <span id="stat-chassis" class="stat-val">VF-09 SOLARIS</span>
+            </div>
+          </div>
+
+          <div class="debrief-credits-bar">
+            <span class="debrief-cr-label">이번 출격 크레딧 보상</span>
+            <span id="debrief-credits-val" class="debrief-cr-val">+0 CR (보유 0 CR)</span>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-retry-stage" class="launch-btn compact" type="button">현재 스테이지 재도전</button>
+            <button id="btn-endless" class="launch-btn compact" type="button">에이스 무한전 돌입</button>
+            <button id="btn-replay" class="ghost-btn" type="button">1스테이지부터 다시 도전</button>
+            <button id="btn-debrief-hangar" class="ghost-btn" type="button">격납고 / 무기고 복귀</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
